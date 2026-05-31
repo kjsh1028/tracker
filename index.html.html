@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="183일 트래커">
+<meta name="theme-color" content="#0a7a53">
+<title>중국 183일 거주 트래커</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+:root {
+  --green: #0a7a53;
+  --green-light: #edfaf4;
+  --green-dark: #076641;
+  --blue: #1a6bbf;
+  --blue-light: #eef4fc;
+  --amber: #b87010;
+  --amber-light: #fff8ec;
+  --red: #c0392b;
+  --red-light: #fdf1f0;
+  --bg: #f2f1ed;
+  --card: #ffffff;
+  --border: #e6e4de;
+  --text: #1a1a1a;
+  --muted: #999;
+  --faint: #bbb;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html { height: 100%; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100%;
+  overscroll-behavior: none;
+}
+
+/* ── 탭 레이아웃 ── */
+.tab-bar {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  background: rgba(255,255,255,0.95);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+  display: flex;
+  z-index: 100;
+  padding-bottom: var(--safe-bottom);
+}
+.tab-btn {
+  flex: 1;
+  padding: 10px 0 8px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-family: inherit;
+  transition: opacity .15s;
+}
+.tab-btn svg { width: 22px; height: 22px; stroke: var(--faint); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: stroke .15s; }
+.tab-btn span { font-size: 10px; color: var(--faint); font-weight: 500; transition: color .15s; }
+.tab-btn.active svg { stroke: var(--green); }
+.tab-btn.active span { color: var(--green); }
+
+.page {
+  display: none;
+  padding: 0 0 calc(60px + var(--safe-bottom));
+  min-height: 100vh;
+}
+.page.active { display: block; }
+
+/* ── 공통 헤더 ── */
+.page-header {
+  background: var(--green);
+  padding: 52px 20px 20px;
+  color: #fff;
+}
+.page-header h1 { font-size: 18px; font-weight: 700; }
+.page-header p  { font-size: 12px; opacity: .75; margin-top: 2px; }
+
+/* ── 대시보드 ── */
+.dash-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 16px;
+}
+.stat-card {
+  background: var(--card);
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  padding: 14px;
+  text-align: center;
+}
+.stat-card.full { grid-column: 1 / -1; }
+.stat-label { font-size: 11px; color: var(--muted); margin-bottom: 6px; line-height: 1.4; }
+.stat-num   { font-size: 28px; font-weight: 700; letter-spacing: -1.5px; }
+.stat-sub   { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.c-green { color: var(--green); }
+.c-blue  { color: var(--blue); }
+.c-amber { color: var(--amber); }
+.c-red   { color: var(--red); }
+
+.prog-wrap {
+  margin: 0 16px 10px;
+  background: var(--card);
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  padding: 16px;
+}
+.prog-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 10px;
+}
+.prog-title { font-size: 13px; font-weight: 600; color: #555; }
+.prog-pct   { font-size: 22px; font-weight: 700; color: var(--green); }
+.prog-track {
+  height: 12px;
+  background: #edecea;
+  border-radius: 99px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.prog-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--green);
+  transition: width .5s ease;
+  min-width: 4px;
+}
+.prog-sub {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--faint);
+}
+
+.banner {
+  margin: 0 16px 10px;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  display: none;
+}
+.banner-ok   { background: var(--green-light); color: #065c3a; border: 1px solid #7dd4ae; }
+.banner-warn { background: var(--amber-light); color: #7a4d00; border: 1px solid #f5d080; }
+.banner-danger { background: var(--red-light); color: #8a1f15; border: 1px solid #f0bcb8; }
+
+/* 타임라인 */
+.tl-card {
+  margin: 0 16px 16px;
+  background: var(--card);
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  padding: 16px;
+}
+.tl-card-title { font-size: 13px; font-weight: 600; margin-bottom: 10px; color: #555; }
+.tl-legend {
+  display: flex; gap: 12px; flex-wrap: wrap;
+  font-size: 11px; color: var(--muted); margin-bottom: 8px;
+}
+.tl-legend span { display: flex; align-items: center; gap: 4px; }
+.ld { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex-shrink: 0; }
+.tl-wrap {
+  position: relative; height: 32px;
+  background: #edecea; border-radius: 6px; overflow: hidden; margin-bottom: 4px;
+}
+.tl-seg { position: absolute; top: 0; bottom: 0; }
+.tl-today { position: absolute; top: 0; bottom: 0; width: 2px; background: #1a1a1a; opacity: .4; z-index: 5; }
+.month-row { position: relative; height: 14px; }
+.month-lbl { position: absolute; font-size: 9px; color: #c0bdb5; transform: translateX(-50%); white-space: nowrap; }
+
+/* ── 입력 탭 ── */
+.form-section {
+  padding: 16px;
+}
+.form-card {
+  background: var(--card);
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.form-row {
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  min-height: 52px;
+}
+.form-row:last-child { border-bottom: none; }
+.form-label {
+  font-size: 14px;
+  color: var(--text);
+  min-width: 100px;
+  flex-shrink: 0;
+}
+.form-row input[type="date"],
+.form-row input[type="text"] {
+  flex: 1;
+  border: none;
+  outline: none;
+  font-size: 15px;
+  font-family: inherit;
+  color: var(--text);
+  background: transparent;
+  text-align: right;
+  padding: 14px 0;
+}
+.form-row input::placeholder { color: var(--faint); }
+
+.btn-add {
+  width: 100%;
+  padding: 16px;
+  background: var(--green);
+  color: #fff;
+  border: none;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  margin-bottom: 12px;
+  transition: background .15s;
+  -webkit-appearance: none;
+}
+.btn-add:active { background: var(--green-dark); }
+
+.msg-err { font-size: 13px; color: var(--red); text-align: center; min-height: 18px; margin-bottom: 8px; }
+
+/* ── 내역 탭 ── */
+.history-list { padding: 16px; }
+.trip-item {
+  background: var(--card);
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.trip-left { flex: 1; min-width: 0; }
+.trip-dates { font-size: 15px; font-weight: 600; color: var(--text); }
+.trip-meta  { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.trip-memo  { font-size: 12px; color: #888; margin-top: 2px; }
+.trip-badge {
+  font-size: 10px; padding: 2px 7px;
+  border-radius: 99px; font-weight: 600;
+  margin-left: 6px; vertical-align: middle;
+}
+.badge-future { background: var(--amber-light); color: var(--amber); }
+.badge-past   { background: var(--green-light); color: var(--green); }
+
+.btn-delete {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  background: var(--red-light);
+  border: none;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  transition: background .15s;
+}
+.btn-delete:active { background: #fad0cd; }
+.btn-delete svg { width: 16px; height: 16px; stroke: var(--red); fill: none; stroke-width: 2; stroke-linecap: round; }
+
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--faint);
+  font-size: 14px;
+}
+.empty-state div { font-size: 40px; margin-bottom: 12px; }
+
+.clear-btn-wrap { padding: 0 16px 16px; }
+.btn-clear {
+  width: 100%;
+  padding: 14px;
+  background: var(--card);
+  color: var(--red);
+  border: 1px solid #f0bcb8;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-appearance: none;
+}
+.btn-clear:active { background: var(--red-light); }
+</style>
+</head>
+<body>
+
+<!-- 탭 1: 대시보드 -->
+<div class="page active" id="page-dash">
+  <div class="page-header">
+    <h1>🇨🇳 183일 거주 트래커</h1>
+    <p id="hdr-date"></p>
+  </div>
+
+  <div style="height:12px"></div>
+
+  <div class="banner banner-ok"    id="b-ok"></div>
+  <div class="banner banner-warn"  id="b-warn"></div>
+  <div class="banner banner-danger" id="b-danger"></div>
+
+  <div class="prog-wrap">
+    <div class="prog-top">
+      <span class="prog-title">183일 달성률</span>
+      <span class="prog-pct" id="prog-pct">0%</span>
+    </div>
+    <div class="prog-track"><div class="prog-fill" id="prog-fill" style="width:0%"></div></div>
+    <div class="prog-sub">
+      <span>0일</span>
+      <span id="prog-now"></span>
+      <span>183일</span>
+    </div>
+  </div>
+
+  <div class="dash-stats">
+    <div class="stat-card">
+      <div class="stat-label">오늘까지<br>중국 거주</div>
+      <div class="stat-num c-green" id="s-china">—</div>
+      <div class="stat-sub">일</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">오늘까지<br>해외 체류</div>
+      <div class="stat-num c-blue" id="s-abroad">—</div>
+      <div class="stat-sub">일</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">183일까지<br>추가 필요</div>
+      <div class="stat-num" id="s-need">—</div>
+      <div class="stat-sub" id="s-need-sub"></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">올해<br>남은 날수</div>
+      <div class="stat-num" id="s-left">—</div>
+      <div class="stat-sub">일</div>
+    </div>
+  </div>
+
+  <div class="tl-card">
+    <div class="tl-card-title">연간 타임라인</div>
+    <div class="tl-legend">
+      <span><span class="ld" style="background:#0a7a53"></span>중국 거주</span>
+      <span><span class="ld" style="background:#b0cce8"></span>해외 체류</span>
+      <span><span class="ld" style="background:#e0ddd6"></span>미래</span>
+    </div>
+    <div class="tl-wrap" id="tl"></div>
+    <div class="month-row" id="month-row"></div>
+  </div>
+</div>
+
+<!-- 탭 2: 입력 -->
+<div class="page" id="page-add">
+  <div class="page-header">
+    <h1>해외 체류 추가</h1>
+    <p>중국 출국일과 입국일을 입력하세요</p>
+  </div>
+  <div class="form-section">
+    <div class="form-card">
+      <div class="form-row">
+        <span class="form-label">✈️ 출국일</span>
+        <input type="date" id="inp-dep" placeholder="날짜 선택">
+      </div>
+      <div class="form-row">
+        <span class="form-label">🛬 입국일</span>
+        <input type="date" id="inp-ret" placeholder="날짜 선택">
+      </div>
+      <div class="form-row">
+        <span class="form-label">📝 메모</span>
+        <input type="text" id="inp-memo" placeholder="서울 출장 (선택)">
+      </div>
+    </div>
+    <div class="msg-err" id="msg"></div>
+    <button class="btn-add" onclick="addTrip()">+ 기록 추가</button>
+  </div>
+</div>
+
+<!-- 탭 3: 내역 -->
+<div class="page" id="page-history">
+  <div class="page-header">
+    <h1>해외 체류 내역</h1>
+    <p id="hist-sub"></p>
+  </div>
+  <div class="history-list" id="trip-list"></div>
+  <div class="clear-btn-wrap" id="clear-wrap" style="display:none">
+    <button class="btn-clear" onclick="clearAll()">전체 기록 삭제</button>
+  </div>
+</div>
+
+<!-- 탭 바 -->
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="switchTab('dash')" id="tab-dash">
+    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+    <span>대시보드</span>
+  </button>
+  <button class="tab-btn" onclick="switchTab('add')" id="tab-add">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+    <span>입력</span>
+  </button>
+  <button class="tab-btn" onclick="switchTab('history')" id="tab-history">
+    <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+    <span>내역</span>
+  </button>
+</div>
+
+<script>
+const YEAR=new Date().getFullYear(), TARGET=183;
+function isLeap(y){return(y%4===0&&y%100!==0)||y%400===0;}
+function daysInYear(y){return isLeap(y)?366:365;}
+function dayOfYear(d){return Math.floor((d-new Date(d.getFullYear(),0,1))/86400000)+1;}
+function parseDate(s){const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);}
+function isoKey(d){return d.toISOString().slice(0,10);}
+function fmtS(d){return(d.getMonth()+1)+'월 '+d.getDate()+'일';}
+function fmtSlash(d){return(d.getMonth()+1)+'/'+d.getDate();}
+
+let trips=[];
+try{trips=JSON.parse(localStorage.getItem('cn183v3')||'[]');}catch(e){trips=[];}
+function save(){try{localStorage.setItem('cn183v3',JSON.stringify(trips));}catch(e){}}
+
+function absentToday(yr){
+  const today=new Date();today.setHours(0,0,0,0);
+  const s=new Set();
+  trips.filter(t=>t.year===yr).forEach(t=>{
+    const dep=parseDate(t.depart),ret=parseDate(t.return);
+    for(let d=new Date(dep);d<=ret&&d<=today;d.setDate(d.getDate()+1))
+      if(d.getFullYear()===yr)s.add(isoKey(d));
+  });
+  return s;
+}
+function absentAll(yr){
+  const s=new Set();
+  trips.filter(t=>t.year===yr).forEach(t=>{
+    const dep=parseDate(t.depart),ret=parseDate(t.return);
+    for(let d=new Date(dep);d<=ret;d.setDate(d.getDate()+1))
+      if(d.getFullYear()===yr)s.add(isoKey(d));
+  });
+  return s;
+}
+
+function render(){
+  const yr=YEAR,today=new Date();today.setHours(0,0,0,0);
+  const total=daysInYear(yr);
+  const doy=Math.min(dayOfYear(today),total);
+  const yearEnd=new Date(yr,11,31);
+  const daysLeft=Math.floor((yearEnd-today)/86400000)+1;
+  const absSet=absentToday(yr);
+  const abroadDays=absSet.size;
+  const chinaDays=doy-abroadDays;
+  const need=Math.max(0,TARGET-chinaDays);
+  const pct=Math.min(100,Math.round(chinaDays/TARGET*100));
+
+  // 헤더
+  document.getElementById('hdr-date').textContent=yr+'년 · 오늘: '+(today.getMonth()+1)+'월 '+today.getDate()+'일';
+
+  // 진행바
+  document.getElementById('prog-fill').style.width=pct+'%';
+  document.getElementById('prog-pct').textContent=pct+'%';
+  document.getElementById('prog-now').textContent='현재 '+chinaDays+'일';
+
+  // 4칸
+  document.getElementById('s-china').textContent=chinaDays;
+  document.getElementById('s-abroad').textContent=abroadDays;
+
+  const needEl=document.getElementById('s-need');
+  const needSub=document.getElementById('s-need-sub');
+  if(need===0){
+    needEl.textContent='충족';needEl.className='stat-num c-green';needSub.textContent='✓ 달성';
+  } else if(need>daysLeft){
+    needEl.textContent=need;needEl.className='stat-num c-red';needSub.textContent='일 (달성불가)';
+  } else {
+    needEl.textContent=need;needEl.className='stat-num c-amber';needSub.textContent='일 더 필요';
+  }
+  const leftEl=document.getElementById('s-left');
+  leftEl.textContent=daysLeft;
+  leftEl.className='stat-num'+(daysLeft<30?' c-red':daysLeft<60?' c-amber':'');
+
+  // 배너
+  const bo=document.getElementById('b-ok'),bw=document.getElementById('b-warn'),bd=document.getElementById('b-danger');
+  bo.style.display='none';bw.style.display='none';bd.style.display='none';
+  if(need===0){bo.style.display='block';bo.textContent='✅ 올해 183일 조건을 충족했습니다. 중국 세법상 거주자입니다.';}
+  else if(need>daysLeft){bd.style.display='block';bd.textContent='🚨 올해 남은 날('+daysLeft+'일)보다 필요 일수('+need+'일)가 많습니다. 비거주자가 될 수 있습니다.';}
+  else if(need<=30){bw.style.display='block';bw.textContent='⚠️ '+need+'일만 더 중국에 있으면 183일 달성입니다!';}
+
+  // 타임라인
+  const allAbs=absentAll(yr);
+  const tl=document.getElementById('tl');
+  tl.innerHTML='';
+  for(let i=1;i<=total;i++){
+    const d=new Date(yr,0,i),key=isoKey(d),past=d<=today;
+    const color=!past?'#e0ddd6':allAbs.has(key)?'#b0cce8':'#0a7a53';
+    const seg=document.createElement('div');
+    seg.className='tl-seg';
+    seg.style.left=(((i-1)/total)*100).toFixed(3)+'%';
+    seg.style.width=((1/total)*100).toFixed(3)+'%';
+    seg.style.background=color;
+    tl.appendChild(seg);
+  }
+  const mk=document.createElement('div');
+  mk.className='tl-today';mk.style.left=((doy-1)/total*100)+'%';
+  tl.appendChild(mk);
+
+  const mr=document.getElementById('month-row');mr.innerHTML='';
+  for(let m=0;m<12;m++){
+    const d=new Date(yr,m,1);
+    const lbl=document.createElement('span');
+    lbl.className='month-lbl';
+    lbl.style.left=((dayOfYear(d)-1)/total*100).toFixed(2)+'%';
+    lbl.textContent=(m+1)+'월';
+    mr.appendChild(lbl);
+  }
+
+  // 내역
+  const yt=trips.filter(t=>t.year===yr).sort((a,b)=>b.depart.localeCompare(a.depart));
+  const list=document.getElementById('trip-list');
+  const cw=document.getElementById('clear-wrap');
+  document.getElementById('hist-sub').textContent=yr+'년 · 총 '+yt.length+'건';
+  if(yt.length){
+    cw.style.display='block';
+    list.innerHTML=yt.map(t=>{
+      const dep=parseDate(t.depart),ret=parseDate(t.return);
+      const days=Math.floor((ret-dep)/86400000)+1;
+      const idx=trips.indexOf(t);
+      const isFuture=dep>today;
+      return `<div class="trip-item">
+        <div class="trip-left">
+          <div class="trip-dates">
+            ${fmtS(dep)} → ${fmtS(ret)}
+            <span class="trip-badge ${isFuture?'badge-future':'badge-past'}">${isFuture?'예정':'완료'}</span>
+          </div>
+          <div class="trip-meta">${days}일 해외 체류</div>
+          ${t.memo?`<div class="trip-memo">📝 ${t.memo}</div>`:''}
+        </div>
+        <button class="btn-delete" onclick="del(${idx})" aria-label="삭제">
+          <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+        </button>
+      </div>`;
+    }).join('');
+  } else {
+    cw.style.display='none';
+    list.innerHTML='<div class="empty-state"><div>✈️</div>아직 기록이 없습니다<br><br><small>아래 + 버튼으로 추가하세요</small></div>';
+  }
+}
+
+function switchTab(name){
+  ['dash','add','history'].forEach(n=>{
+    document.getElementById('page-'+n).classList.toggle('active',n===name);
+    document.getElementById('tab-'+n).classList.toggle('active',n===name);
+  });
+  if(name==='dash'||name==='history') render();
+}
+
+function addTrip(){
+  const dep=document.getElementById('inp-dep').value;
+  const ret=document.getElementById('inp-ret').value;
+  const memo=document.getElementById('inp-memo').value.trim();
+  const msg=document.getElementById('msg');
+  if(!dep||!ret){msg.textContent='출국일과 입국일을 모두 입력해주세요.';return;}
+  const d1=parseDate(dep),d2=parseDate(ret);
+  if(d2<d1){msg.textContent='입국일이 출국일보다 빠를 수 없습니다.';return;}
+  if(d1.getFullYear()!==d2.getFullYear()){msg.textContent='같은 연도 내 날짜만 입력 가능합니다.';return;}
+  msg.textContent='';
+  trips.push({year:d1.getFullYear(),depart:dep,return:ret,memo});
+  save();
+  document.getElementById('inp-dep').value='';
+  document.getElementById('inp-ret').value='';
+  document.getElementById('inp-memo').value='';
+  switchTab('dash');
+}
+
+function del(i){
+  if(!confirm('이 기록을 삭제할까요?'))return;
+  trips.splice(i,1);save();render();
+}
+function clearAll(){
+  if(!confirm('모든 기록을 삭제할까요?'))return;
+  trips=[];save();render();
+}
+
+render();
+</script>
+</body>
+</html>

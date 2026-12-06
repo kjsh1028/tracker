@@ -299,6 +299,12 @@ body {
   cursor: pointer;
   -webkit-appearance: none;
 }
+.sync-card { margin: 0 16px 16px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+.sync-title { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+.sync-status { font-size: 12px; color: #777; margin-bottom: 10px; cursor: pointer; }
+.sync-card input { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; margin-bottom: 8px; }
+.btn-sync { width: 100%; padding: 10px; border: 1px solid var(--green); color: var(--green); background: #fff; border-radius: 10px; font-size: 14px; font-weight: 600; }
+.hdr-sync { font-size: 11px; opacity: .7; margin-top: 2px; }
 .btn-clear:active { background: var(--red-light); }
 </style>
 </head>
@@ -309,6 +315,7 @@ body {
   <div class="page-header">
     <h1>🇨🇳 183일 거주 트래커</h1>
     <p id="hdr-date"></p>
+    <p class="hdr-sync" id="hdr-sync" onclick="syncNow()"></p>
   </div>
 
   <div style="height:12px"></div>
@@ -401,6 +408,15 @@ body {
   <div class="clear-btn-wrap" id="clear-wrap" style="display:none">
     <button class="btn-clear" onclick="clearAll()">전체 기록 삭제</button>
   </div>
+  <div class="sync-card">
+    <div class="sync-title">기기 간 동기화 (GitHub)</div>
+    <div class="sync-status" id="sync-status" onclick="syncNow()"></div>
+    <div id="sync-token-row" style="display:none">
+      <input type="password" id="inp-token" placeholder="GitHub 토큰 (ghp_… / github_pat_…)" autocapitalize="off" autocorrect="off">
+      <button class="btn-sync" onclick="saveToken()">토큰 저장 후 불러오기</button>
+    </div>
+    <button class="btn-sync" id="btn-sync" onclick="syncNow()">지금 동기화</button>
+  </div>
 </div>
 
 <!-- 탭 바 -->
@@ -429,9 +445,12 @@ function isoKey(d){return d.toISOString().slice(0,10);}
 function fmtS(d){return(d.getMonth()+1)+'월 '+d.getDate()+'일';}
 function fmtSlash(d){return(d.getMonth()+1)+'/'+d.getDate();}
 
-let trips=[];
+let trips=[],deleted={};
 try{trips=JSON.parse(localStorage.getItem('cn183v3')||'[]');}catch(e){trips=[];}
-function save(){try{localStorage.setItem('cn183v3',JSON.stringify(trips));}catch(e){}}
+try{deleted=JSON.parse(localStorage.getItem('cn183_deleted')||'{}');}catch(e){deleted={};}
+trips.forEach(t=>{if(!t.id)t.id='c'+t.depart+'_'+t.return;});
+function persistLocal(){try{localStorage.setItem('cn183v3',JSON.stringify(trips));localStorage.setItem('cn183_deleted',JSON.stringify(deleted));}catch(e){}}
+function save(){persistLocal();autoSync();}
 
 function absentToday(yr){
   const today=new Date();today.setHours(0,0,0,0);
@@ -575,7 +594,7 @@ function addTrip(){
   if(d2<d1){msg.textContent='입국일이 출국일보다 빠를 수 없습니다.';return;}
   if(d1.getFullYear()!==d2.getFullYear()){msg.textContent='같은 연도 내 날짜만 입력 가능합니다.';return;}
   msg.textContent='';
-  trips.push({year:d1.getFullYear(),depart:dep,return:ret,memo});
+  trips.push({id:'t'+Date.now(),year:d1.getFullYear(),depart:dep,return:ret,memo,u:Date.now()});
   save();
   document.getElementById('inp-dep').value='';
   document.getElementById('inp-ret').value='';
@@ -585,14 +604,96 @@ function addTrip(){
 
 function del(i){
   if(!confirm('이 기록을 삭제할까요?'))return;
+  const t=trips[i];if(t&&t.id)deleted[t.id]=Date.now();
   trips.splice(i,1);save();render();
 }
 function clearAll(){
   if(!confirm('모든 기록을 삭제할까요?'))return;
+  trips.forEach(t=>{if(t.id)deleted[t.id]=Date.now();});
   trips=[];save();render();
 }
 
+// ---- GitHub 동기화 (아이폰·아이패드·PC 공통, 2026-12-06) ----
+// 열 때·화면으로 돌아올 때·저장할 때 GitHub의 tracker-data.json과 합친다.
+// 기록은 id별로 합치고, 삭제한 기록은 deleted 표시로 다른 기기에서도 지운다.
+const GH_API='https://api.github.com/repos/kjsh1028/tracker/contents/tracker-data.json';
+const GH_TOKEN_KEY='cn183_gh_token';
+// 이 앱 토큰이 없으면 같은 주소(kjsh1028.github.io)의 F5 트래커·LegalTrack 토큰을 쓴다
+function getToken(){
+  let t=localStorage.getItem(GH_TOKEN_KEY)||localStorage.getItem('f5t_gh_token')||'';
+  if(!t){try{t=(JSON.parse(localStorage.getItem('lt_cfg_v7')||'{}').ghToken)||'';}catch(e){}}
+  return t;
+}
+function b64enc(str){const b=new TextEncoder().encode(str);let bin='';b.forEach(x=>bin+=String.fromCharCode(x));return btoa(bin);}
+function b64dec(str){const bin=atob(str.replace(/\n/g,''));return new TextDecoder().decode(Uint8Array.from(bin,c=>c.charCodeAt(0)));}
+function hhmm(){const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+function setSyncStatus(msg){
+  const a=document.getElementById('sync-status'),b=document.getElementById('hdr-sync');
+  if(a)a.textContent=msg;if(b)b.textContent=msg;
+  const row=document.getElementById('sync-token-row');if(row)row.style.display=getToken()?'none':'block';
+  const btn=document.getElementById('btn-sync');if(btn)btn.style.display=getToken()?'block':'none';
+}
+function mergeData(local,remote){
+  const del=Object.assign({},(remote&&remote.deleted)||{});
+  Object.entries(local.deleted||{}).forEach(([id,t])=>{if(!del[id]||t>del[id])del[id]=t;});
+  const map={};
+  ((remote&&remote.trips)||[]).forEach(t=>{map[t.id]=t;});
+  (local.trips||[]).forEach(t=>{const r=map[t.id];if(!r||(t.u||0)>(r.u||0))map[t.id]=t;});
+  const out=Object.values(map).filter(t=>!del[t.id]).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+  return{trips:out,deleted:del};
+}
+function sameData(a,b){return JSON.stringify([a.trips,a.deleted])===JSON.stringify([b.trips,b.deleted]);}
+async function ghGet(token){
+  const r=await fetch(GH_API+'?t='+Date.now(),{headers:{'Authorization':'token '+token,'Accept':'application/vnd.github+json'},cache:'no-store'});
+  if(r.status===404)return{data:null,sha:null};
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();return{data:JSON.parse(b64dec(j.content)),sha:j.sha};
+}
+let syncing=null,syncAgain=false;
+async function syncNow(){
+  const token=getToken();
+  if(!token){setSyncStatus('동기화 꺼짐 · 내역 탭에서 GitHub 토큰을 넣으면 다른 기기와 맞춰집니다');return;}
+  if(syncing){syncAgain=true;return syncing;}
+  syncing=(async()=>{
+    setSyncStatus('동기화 중…');
+    try{
+      for(let attempt=0;attempt<3;attempt++){
+        const{data:remote,sha}=await ghGet(token);
+        const local={trips,deleted};
+        const merged=mergeData(local,remote);
+        const changed=!sameData(merged,mergeData(local,null));
+        trips=merged.trips;deleted=merged.deleted;persistLocal();
+        if(changed)render();
+        if(remote&&sameData(merged,remote))break;
+        const body={message:'sync '+new Date().toISOString(),content:b64enc(JSON.stringify({trips:merged.trips,deleted:merged.deleted,updatedAt:new Date().toISOString()}))};
+        if(sha)body.sha=sha;
+        const p=await fetch(GH_API,{method:'PUT',headers:{'Authorization':'token '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+        if(p.status===409||p.status===422)continue; // 다른 기기가 먼저 저장함 → 다시 받아 합침
+        if(!p.ok)throw new Error('HTTP '+p.status);
+        break;
+      }
+      setSyncStatus('✓ 동기화됨 '+hhmm());
+    }catch(e){
+      const m=String(e.message||e);
+      setSyncStatus('⚠ 동기화 실패 ('+m+')'+(/401|403|404/.test(m)?' · 토큰 권한 확인':' · 눌러서 다시 시도'));
+    }
+  })();
+  try{await syncing;}finally{syncing=null;}
+  if(syncAgain){syncAgain=false;return syncNow();}
+}
+let syncTimer=null;
+function autoSync(){clearTimeout(syncTimer);syncTimer=setTimeout(syncNow,400);}
+function saveToken(){
+  const v=document.getElementById('inp-token').value.trim();
+  if(!v)return;
+  localStorage.setItem(GH_TOKEN_KEY,v);
+  document.getElementById('inp-token').value='';
+  syncNow();
+}
+
 render();
+syncNow();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncNow();});
 </script>
 </body>
 </html>
